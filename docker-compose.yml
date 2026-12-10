@@ -1,0 +1,53 @@
+x-app: &app
+  build: .
+  restart: unless-stopped
+  environment: &env
+    BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+    DATABASE_URL: postgresql://etl:etl@postgres:5432/etl
+    BATCH_SIZE: ${BATCH_SIZE:-200}
+    USGS_MIN_MAG: ${USGS_MIN_MAG:-4.0}
+    USGS_LOOKBACK_DAYS: ${USGS_LOOKBACK_DAYS:-2}
+    MATCH_MAX_SECONDS: ${MATCH_MAX_SECONDS:-60}
+    MATCH_MAX_KM: ${MATCH_MAX_KM:-50}
+    BEAT_USGS_SEC: ${BEAT_USGS_SEC:-600}
+    BEAT_BMKG_SEC: ${BEAT_BMKG_SEC:-60}
+    BEAT_NEWS_SEC: ${BEAT_NEWS_SEC:-600}
+    NEWS_RSS_URLS: ${NEWS_RSS_URLS:-https://www.antaranews.com/rss/terkini.xml,https://www.cnnindonesia.com/nasional/rss}
+    BMKG_JSON_URL: ${BMKG_JSON_URL:-https://data.bmkg.go.id/DataMKG/TEWS/gempaterkini.json}
+    BMKG_XML_URL: ${BMKG_XML_URL:-https://data.bmkg.go.id/DataMKG/TEWS/autogempa.xml}
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  worker-extract:
+    <<: *app
+    command: >
+      celery -A app.celery_app worker -n extract@%h
+      -Q q.extract.csv,q.extract.json,q.extract.xml
+      --concurrency=${EXTRACT_CONCURRENCY:-2} --loglevel=INFO
+
+  beat:
+    <<: *app
+    command: celery -A app.celery_app beat -s /tmp/celerybeat-schedule --loglevel=INFO
+
+  flower:
+    <<: *app
+    command: >
+      celery -A app.celery_app flower --port=5555
+      --broker-api=http://guest:guest@rabbitmq:15672/api/
+    ports: ["5555:5555"]
+
+volumes:
+  pgdata:
