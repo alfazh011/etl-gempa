@@ -28,7 +28,6 @@ app.conf.task_routes = {
     "etl.transform_news": {"queue": "q.transform", "routing_key": "transform.news"},
     "etl.load_quake": {"queue": "q.load", "routing_key": "load.quake"},
     "etl.load_news": {"queue": "q.load", "routing_key": "load.news"},
-    "etl.match_events": {"queue": "q.match", "routing_key": "match.events"},
 }
 
 app.conf.update(
