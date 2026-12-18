@@ -9,8 +9,10 @@ from . import config as C
 from . import logic as L
 from .celery_app import app
 
-RETRY = dict(autoretry_for=(requests.RequestException,), retry_backoff=True,
-             retry_kwargs={"max_retries": 3})
+# import database for load stage
+from .db import insert_news, insert_reports
+
+RETRY = dict(autoretry_for=(requests.RequestException,), retry_backoff=True, retry_kwargs={"max_retries": 3})
 OUT_DIR = os.getenv("OUT_DIR", "/app/data")
 
 
@@ -80,6 +82,7 @@ def transform_quake(source, rows):
     if valid:
         print("[transform_quake] contoh:", json.dumps(valid[0], ensure_ascii=False))
         _dump("quake", valid)
+        load_quake.delay(valid)
     return {"valid": len(valid), "rejected": rejected}
 
 
@@ -90,4 +93,19 @@ def transform_news(items):
     if valid:
         print("[transform_news] contoh:", json.dumps(valid[0], ensure_ascii=False))
         _dump("news", valid)
+        load_news.delay(valid)
     return {"valid": len(valid), "skipped": skipped}
+
+# ============================ LOAD ============================
+@app.task(name="etl.load_quake", bind=True, autoretry_for=(Exception,), retry_backoff=True, retry_kwargs={"max_retries": 3})
+def load_quake(self, records):
+    inserted = insert_reports(records)
+    print(f"[load_quake] masuk={len(records)} baru_tersimpan={inserted} duplikat={len(records) - inserted}")
+    return inserted
+
+
+@app.task(name="etl.load_news", bind=True, autoretry_for=(Exception,), retry_backoff=True, retry_kwargs={"max_retries": 3})
+def load_news(self, articles):
+    inserted = insert_news(articles)
+    print(f"[load_news] masuk={len(articles)} baru_tersimpan={inserted} duplikat={len(articles) - inserted}")
+    return inserted

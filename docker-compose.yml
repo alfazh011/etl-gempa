@@ -18,6 +18,8 @@ x-app: &app
   depends_on:
     rabbitmq:
       condition: service_healthy
+    postgres:
+      condition: service_healthy
 
 services:
   rabbitmq:
@@ -27,6 +29,33 @@ services:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 10s
+      retries: 10
+
+  beat:
+    <<: *app
+    command: celery -A app.celery_app beat -s /tmp/celerybeat-schedule --loglevel=INFO
+
+  flower:
+    <<: *app
+    command: >
+      celery -A app.celery_app flower --port=5555
+      --broker-api=http://guest:guest@rabbitmq:15672/api/
+    ports: ["5555:5555"]
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: etl
+      POSTGRES_PASSWORD: etl
+      POSTGRES_DB: etl
+    ports: ["5433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etl -d etl"]
+      interval: 5s
+      timeout: 5s
       retries: 10
 
   worker-extract:
@@ -43,16 +72,12 @@ services:
       -Q q.transform --concurrency=${TRANSFORM_CONCURRENCY:-2} --loglevel=INFO
     volumes:
       - ./data:/app/data
-  beat:
-    <<: *app
-    command: celery -A app.celery_app beat -s /tmp/celerybeat-schedule --loglevel=INFO
 
-  flower:
+  worker-load:
     <<: *app
     command: >
-      celery -A app.celery_app flower --port=5555
-      --broker-api=http://guest:guest@rabbitmq:15672/api/
-    ports: ["5555:5555"]
+      celery -A app.celery_app worker -n load@%h
+      -Q q.load --concurrency=${LOAD_CONCURRENCY:-2} --loglevel=INFO
 
 volumes:
   pgdata:
