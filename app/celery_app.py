@@ -36,13 +36,13 @@ app.conf.update(
     accept_content=["json"],
     timezone="UTC",
     enable_utc=True,
-    task_ignore_result=True,           # hasil dicatat di tabel job_logs
-    task_acks_late=True,               # pesan baru di-ack setelah task selesai
+    task_ignore_result=True,           
+    task_acks_late=True,               
     task_reject_on_worker_lost=True,
-    worker_prefetch_multiplier=1,      # distribusi beban adil antar worker
+    worker_prefetch_multiplier=1,      
     broker_connection_retry_on_startup=True,
-    worker_send_task_events=True,
-    task_send_sent_event=True,
+    worker_send_task_events=True,   
+    task_send_sent_event=True,  
 )
 
 # ---- Extract periodik (simulasi data masuk berkala) ----

@@ -18,13 +18,11 @@ x-app: &app
   depends_on:
     rabbitmq:
       condition: service_healthy
-    postgres:
-      condition: service_healthy
 
 services:
   rabbitmq:
     image: rabbitmq:3-management
-    ports: ["5672:5672", "15672:15672"]
+    ports: ["5673:5672", "15673:15672"]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -38,6 +36,13 @@ services:
       -Q q.extract.csv,q.extract.json,q.extract.xml
       --concurrency=${EXTRACT_CONCURRENCY:-2} --loglevel=INFO
 
+  worker-transform:
+    <<: *app
+    command: >
+      celery -A app.celery_app worker -n transform@%h
+      -Q q.transform --concurrency=${TRANSFORM_CONCURRENCY:-2} --loglevel=INFO
+    volumes:
+      - ./data:/app/data
   beat:
     <<: *app
     command: celery -A app.celery_app beat -s /tmp/celerybeat-schedule --loglevel=INFO
